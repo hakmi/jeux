@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Turbo Racing</title>
+    <!-- Tailwind CSS pour l'interface utilisateur -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js pour les effets sonores procéduraux -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Orbitron pour un style course futuriste -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090a0f;
+            font-family: 'Orbitron', sans-serif;
+            color: #ffffff;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .neon-text-cyan {
+            text-shadow: 0 0 10px #00f3ff, 0 0 20px #00f3ff, 0 0 40px #00f3ff;
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 10px #ff007f, 0 0 20px #ff007f, 0 0 40px #ff007f;
+        }
+        .neon-box {
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4), inset 0 0 15px rgba(0, 243, 255, 0.2);
+            border: 2px solid #00f3ff;
+        }
+        .btn-arcade {
+            background: linear-gradient(135deg, #ff007f 0%, #7928ca 100%);
+            box-shadow: 0 4px 15px rgba(255, 0, 127, 0.5);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-arcade:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(255, 0, 127, 0.8);
+        }
+        .btn-start-yellow {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            box-shadow: 0 0 20px rgba(250, 204, 21, 0.6), inset 0 0 10px rgba(255, 255, 255, 0.4);
+            color: #090a0f;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-start-yellow:active {
+            transform: scale(0.95);
+            box-shadow: 0 0 12px rgba(250, 204, 21, 0.9);
+        }
+        .control-btn {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            border: 2px solid rgba(0, 243, 255, 0.5);
+            box-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+        }
+        .control-btn:active {
+            background: rgba(0, 243, 255, 0.3);
+            transform: scale(0.92);
+        }
+        .turbo-active {
+            animation: pulseTurbo 0.3s infinite alternate;
+        }
+        @keyframes pulseTurbo {
+            from { box-shadow: 0 0 10px #00f3ff; }
+            to { box-shadow: 0 0 25px #ff007f, 0 0 40px #00f3ff; }
+        }
+        .gta-wasted-bg {
+            background: radial-gradient(circle at center, rgba(127, 29, 29, 0.55) 0%, rgba(9, 10, 15, 0.95) 75%);
+            animation: gtaDesaturate 0.45s ease-out forwards;
+        }
+        @keyframes gtaDesaturate {
+            0% {
+                backdrop-filter: blur(0px) grayscale(0%) contrast(100%);
+                opacity: 0;
+            }
+            100% {
+                backdrop-filter: blur(5px) grayscale(55%) contrast(125%);
+                opacity: 1;
+            }
+        }
+        .gta-wasted-title {
+            color: #dc2626;
+            letter-spacing: 0.22em;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.95), 0 0 25px rgba(220, 38, 38, 0.65);
+            animation: gtaWastedPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes gtaWastedPop {
+            0% {
+                transform: scale(0.75);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Canvas principal du jeu -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (Affichage tête haute pendant la course) -->
+    <div id="hud" class="hidden absolute top-0 left-0 w-full p-4 flex justify-between items-start pointer-events-none z-10">
+        <div class="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-xl border border-cyan-500/40">
+            <div class="text-xs text-cyan-400 tracking-widest uppercase">Score</div>
+            <div id="scoreDisplay" class="text-2xl sm:text-3xl font-black text-white">0</div>
+            <div class="text-[10px] text-gray-400 mt-1">RECORD: <span id="highScoreDisplay" class="text-pink-400 font-bold">0</span></div>
+        </div>
+
+        <div class="flex flex-col items-end gap-2">
+            <div class="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-xl border border-pink-500/40 text-right">
+                <div class="text-xs text-pink-400 tracking-widest uppercase">Vitesse</div>
+                <div class="text-xl sm:text-2xl font-black text-white"><span id="speedDisplay">0</span> <span class="text-xs font-normal text-gray-400">KM/H</span></div>
+            </div>
+            <!-- Barre de Nitro -->
+            <div class="w-32 sm:w-44 bg-slate-900/80 p-1.5 rounded-xl border border-cyan-500/40">
+                <div class="flex justify-between text-[10px] font-bold mb-1 px-1">
+                    <span class="text-cyan-400">NITRO</span>
+                    <span class="text-gray-300">↑ / W / Z</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="nitroBar" class="h-full bg-gradient-to-r from-cyan-400 to-pink-500 transition-all duration-75" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contrôles Tactiles (Mobile / Tablette) -->
+    <div id="touchControls" class="hidden md:hidden absolute bottom-6 left-0 w-full px-6 flex justify-between items-center z-10 pointer-events-none">
+        <div class="flex gap-4 pointer-events-auto">
+            <button id="btnLeft" class="control-btn w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-bold text-cyan-300">◀</button>
+            <button id="btnRight" class="control-btn w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-bold text-cyan-300">▶</button>
+        </div>
+        <button id="btnNitro" class="control-btn pointer-events-auto px-5 h-16 rounded-2xl flex items-center justify-center text-sm font-black tracking-wider text-pink-400 border-pink-500/60">
+            NITRO 🔥
+        </button>
+    </div>
+
+    <!-- Écran d'Accueil / Lobby -->
+    <div id="startScreen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col justify-between items-center p-4 sm:p-6 z-20 text-center overflow-y-auto">
+        <!-- Contenu principal du Lobby -->
+        <div class="w-full max-w-3xl bg-slate-900/90 border-2 border-cyan-500/40 rounded-3xl p-5 sm:p-6 shadow-[0_0_40px_rgba(0,243,255,0.15)] my-auto">
+            <!-- En-tête du Lobby -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4 mb-4">
+                <div class="text-left">
+                    <span class="text-[10px] text-cyan-400 tracking-[0.3em] font-bold uppercase block">Menu Principal</span>
+                    <h1 class="text-2xl sm:text-3xl font-black text-white neon-text-cyan tracking-wider">NEON TURBO LOBBY</h1>
+                </div>
+                <div class="flex items-center gap-3">
+                    <!-- Case Garage -->
+                    <button id="toggleGarageBtn" class="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl border-2 border-cyan-400/70 shadow-[0_0_15px_rgba(0,243,255,0.25)] flex items-center gap-2 transition-all">
+                        <span class="text-lg">🏎️</span>
+                        <div class="text-left">
+                            <span class="text-[10px] text-cyan-400 uppercase font-bold block leading-none">Case</span>
+                            <span class="text-xs sm:text-sm font-black text-white uppercase">GARAGE</span>
+                        </div>
+                    </button>
+                    <div class="bg-slate-950/90 px-4 py-2 rounded-xl border border-pink-500/40 text-right">
+                        <span class="text-[10px] text-gray-400 uppercase block leading-none">Record</span>
+                        <span id="lobbyHighScore" class="text-base sm:text-lg font-black text-pink-400">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aperçu du véhicule et Statistiques -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 items-center">
+                <!-- Podium d'aperçu en direct face à face -->
+                <div class="relative bg-slate-950 rounded-2xl border border-slate-800 p-3 flex items-center justify-between gap-2 h-48 overflow-hidden">
+                    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,243,255,0.15)_0%,transparent_70%)]"></div>
+                    <button type="button" id="prevCarBtn" aria-label="Voiture précédente" class="relative z-20 w-10 h-10 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-cyan-400/60 text-cyan-300 font-black flex items-center justify-center transition-all active:scale-90 cursor-pointer">
+                        ◀
+                    </button>
+                    <div class="relative z-10 flex flex-col items-center justify-center flex-1">
+                        <canvas id="previewCanvas" width="160" height="125" class="relative z-10"></canvas>
+                        <div id="previewCarName" class="relative z-10 text-sm font-black text-cyan-300 tracking-wider uppercase mt-0.5">FIAT 500X</div>
+                    </div>
+                    <button type="button" id="nextCarBtn" aria-label="Voiture suivante" class="relative z-20 w-10 h-10 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-cyan-400/60 text-cyan-300 font-black flex items-center justify-center transition-all active:scale-90 cursor-pointer">
+                        ▶
+                    </button>
+                </div>
+
+                <!-- Barres de statistiques du véhicule -->
+                <div class="bg-slate-950/70 rounded-2xl border border-slate-800 p-4 text-left space-y-2.5">
+                    <div class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-1">Performances du véhicule</div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-gray-300">Vitesse Max</span>
+                            <span id="statSpeedText" class="text-cyan-400 font-bold">298 KM/H</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="statSpeedBar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-300" style="width: 75%;"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-gray-300">Accélération</span>
+                            <span id="statAccelText" class="text-pink-400 font-bold">78%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="statAccelBar" class="h-full bg-gradient-to-r from-pink-500 to-purple-500 transition-all duration-300" style="width: 78%;"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-gray-300">Maniabilité</span>
+                            <span id="statHandlingText" class="text-emerald-400 font-bold">80%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="statHandlingBar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-300" style="width: 80%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Case Garage : Sélection des voitures réelles -->
+            <div id="garagePanel" class="bg-slate-950/80 border border-cyan-500/30 rounded-2xl p-3.5 transition-all">
+                <div class="flex items-center justify-between mb-2.5">
+                    <p class="text-xs text-cyan-400 uppercase tracking-wider font-black">📦 GARAGE — Choisir une voiture :</p>
+                    <span class="text-[10px] text-gray-400">5 véhicules disponibles</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="carSelector">
+                    <button data-model="fiat500x" class="car-choice p-2.5 rounded-xl bg-slate-800 border-2 border-cyan-400 shadow-lg shadow-cyan-500/30 transition-all scale-105 flex flex-col items-center">
+                        <span class="text-xs font-black text-amber-200">FIAT 500X</span>
+                        <span class="text-[10px] text-gray-300">Crossover</span>
+                    </button>
+                    <button data-model="symbol" class="car-choice p-2.5 rounded-xl bg-slate-800 border-2 border-transparent opacity-75 hover:opacity-100 transition-all flex flex-col items-center">
+                        <span class="text-xs font-black text-stone-300">RENAULT</span>
+                        <span class="text-[10px] text-gray-300">Symbol</span>
+                    </button>
+                    <button data-model="geely" class="car-choice p-2.5 rounded-xl bg-slate-800 border-2 border-transparent opacity-75 hover:opacity-100 transition-all flex flex-col items-center">
+                        <span class="text-xs font-black text-cyan-300">GEELY</span>
+                        <span class="text-[10px] text-gray-300">Galaxy E8</span>
+                    </button>
+                    <button data-model="bmw5" class="car-choice p-2.5 rounded-xl bg-slate-800 border-2 border-transparent opacity-75 hover:opacity-100 transition-all flex flex-col items-center">
+                        <span class="text-xs font-black text-sky-400">BMW</span>
+                        <span class="text-[10px] text-gray-300">5 Series</span>
+                    </button>
+                    <button data-model="golfr" class="car-choice col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-slate-800 border-2 border-transparent opacity-75 hover:opacity-100 transition-all flex flex-col items-center">
+                        <span class="text-xs font-black text-blue-500">VW GOLF R</span>
+                        <span class="text-[10px] text-gray-300">Sport</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Zone Sud : Bouton START en Jaune -->
+        <div class="w-full max-w-3xl pt-3 pb-1 flex flex-col items-center">
+            <button id="startBtn" class="btn-start-yellow w-full sm:w-80 py-4 rounded-full text-xl sm:text-2xl font-black tracking-widest uppercase mb-2 cursor-pointer">
+                START
+            </button>
+            <div class="text-[11px] text-gray-400 flex flex-wrap justify-center gap-4">
+                <span><strong class="text-cyan-400">PC :</strong> Flèches / Q-D • ↑ / W / Z / Espace (Nitro)</span>
+                <span><strong class="text-yellow-400">Mobile :</strong> Tactile / Glisser</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Écran de Game Over -->
+    <div id="gameOverScreen" class="hidden gta-wasted-bg absolute inset-0 flex flex-col items-center justify-center p-6 z-20 text-center">
+        <div class="text-xs sm:text-sm font-bold tracking-[0.45em] text-red-400/90 uppercase mb-1">Crash Fatal</div>
+        <h2 class="text-5xl sm:text-7xl font-black gta-wasted-title mb-2">WASTED</h2>
+        <p class="text-gray-300 mb-6">Ta voiture a subi trop de dégâts.</p>
+
+        <div class="bg-slate-900/90 p-6 rounded-2xl border-2 border-red-600/60 shadow-[0_0_25px_rgba(220,38,38,0.35)] mb-8 w-full max-w-xs">
+            <div class="mb-4">
+                <div class="text-xs text-gray-400 uppercase">Score Final</div>
+                <div id="finalScore" class="text-4xl font-black text-white">0</div>
+            </div>
+            <div>
+                <div class="text-xs text-gray-400 uppercase">Meilleur Score</div>
+                <div id="finalHighScore" class="text-xl font-bold text-cyan-400">0</div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-4">
+            <button id="restartBtn" class="btn-arcade px-8 py-4 rounded-full text-base sm:text-lg font-black tracking-wider uppercase text-white">
+                REJOUER
+            </button>
+            <button id="lobbyBtn" class="px-8 py-4 rounded-full text-base sm:text-lg font-black tracking-wider uppercase text-cyan-300 bg-slate-800 border-2 border-cyan-500/50 hover:bg-slate-700 transition-all">
+                LOBBY
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * NEON TURBO RACING
+ * Jeu de course arcade en HTML5 Canvas avec perspective 2.5D, effets de particules et audio synthétisé.
+ */
+
+// --- INITIALISATION DES ÉLÉMENTS DOM ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const startScreen = document.getElementById('startScreen');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const hud = document.getElementById('hud');
+const touchControls = document.getElementById('touchControls');
+
+const scoreDisplay = document.getElementById('scoreDisplay');
+const highScoreDisplay = document.getElementById('highScoreDisplay');
+const lobbyHighScore = document.getElementById('lobbyHighScore');
+const speedDisplay = document.getElementById('speedDisplay');
+const nitroBar = document.getElementById('nitroBar');
+const finalScore = document.getElementById('finalScore');
+const finalHighScore = document.getElementById('finalHighScore');
+
+const previewCanvas = document.getElementById('previewCanvas');
+const previewCtx = previewCanvas.getContext('2d');
+const previewCarName = document.getElementById('previewCarName');
+const statSpeedText = document.getElementById('statSpeedText');
+const statSpeedBar = document.getElementById('statSpeedBar');
+const statAccelText = document.getElementById('statAccelText');
+const statAccelBar = document.getElementById('statAccelBar');
+const statHandlingText = document.getElementById('statHandlingText');
+const statHandlingBar = document.getElementById('statHandlingBar');
+
+// --- GESTION AUDIO AVEC TONE.JS ---
+let audioInitialized = false;
+let engineSynth, crashSynth, coinSynth, nitroSynth;
+
+function initAudio() {
+    if (audioInitialized) return;
+    try {
+        Tone.start();
+        // Synthétiseur pour les pièces / bonus
+        coinSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.2 }
+        }).toDestination();
+        coinSynth.volume.value = -8;
+
+        // Synthétiseur pour le crash
+        crashSynth = new Tone.NoiseSynth({
+            noise: { type: "brown" },
+            envelope: { attack: 0.01, decay: 0.4, sustain: 0, release: 0.2 }
+        }).toDestination();
+        crashSynth.volume.value = -4;
+
+        // Synthétiseur pour le turbo
+        nitroSynth = new Tone.MembraneSynth().toDestination();
+        nitroSynth.volume.value = -10;
+
+        audioInitialized = true;
+    } catch (e) {
+        console.warn("Audio non supporté ou bloqué:", e);
+    }
+}
+
+function playSound(type) {
+    if (!audioInitialized) return;
+    try {
+        if (type === 'coin') {
+            coinSynth.triggerAttackRelease(["C6", "E6"], "16n");
+        } else if (type === 'crash') {
+            crashSynth.triggerAttackRelease("8n");
+        } else if (type === 'nitro') {
+            nitroSynth.triggerAttackRelease("C2", "8n");
+        }
+    } catch (e) {}
+}
+
+// --- VARIABLES D'ÉTAT DU JEU ---
+let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+let score = 0;
+let highScore = localStorage.getItem('neonTurboHighScore') || 0;
+highScoreDisplay.textContent = highScore;
+lobbyHighScore.textContent = highScore;
+
+// تعريف خصائص السيارات الحقيقية الخمس
+const CAR_MODELS = {
+    fiat500x: {
+        name: 'Fiat 500X',
+        color: '#e7dec8', // بيج لؤلؤي مطابق للصورة
+        accent: '#1f2937',
+        baseSpeed: 450,
+        maxSpeed: 930,
+        handling: 15
+    },
+    symbol: {
+        name: 'Renault Symbol',
+        color: '#a89f91', // رمادي برونزي مطابق للصورة
+        accent: '#44403c',
+        baseSpeed: 445,
+        maxSpeed: 920,
+        handling: 16
+    },
+    geely: {
+        name: 'Geely Galaxy E8',
+        color: '#e2e8f0', // فضي مستقبلي مطابق للصورة
+        accent: '#00f3ff',
+        baseSpeed: 485,
+        maxSpeed: 1020,
+        handling: 15
+    },
+    bmw5: {
+        name: 'BMW 5 Series',
+        color: '#cbd5e1', // فضي معدني مطابق للصورة
+        accent: '#0284c7',
+        baseSpeed: 750,
+        maxSpeed: 1562.5,
+        handling: 16
+    },
+    golfr: {
+        name: 'Volkswagen Golf R',
+        color: '#2563eb', // أزرق رياضي Lapiz Blue مطابق للصورة
+        accent: '#1e3a8a',
+        baseSpeed: 470,
+        maxSpeed: 980,
+        handling: 19
+    }
+};
+
+let selectedModelKey = 'fiat500x';
+const CAR_MODEL_KEYS = Object.keys(CAR_MODELS);
+let animationId;
+let lastTime = 0;
+
+// Configuration de la route et de la caméra
+const ROAD = {
+    lanes: 3,
+    widthRatio: 0.65, // Largeur de la route par rapport à l'écran (max 500px)
+    stripeOffset: 0,
+    gridOffset: 0
+};
+
+// Configuration du joueur
+const player = {
+    lane: 1, // 0: gauche, 1: centre, 2: droite
+    x: 0,
+    y: 0,
+    targetX: 0,
+    width: 54,
+    height: 96,
+    speed: 0,
+    baseSpeed: 450,
+    maxSpeed: 950,
+    nitro: 100,
+    isNitro: false,
+    tilt: 0,
+    invulnerable: 0
+};
+
+// Entités dynamiques
+let enemies = [];
+let collectibles = [];
+let particles = [];
+let speedLines = [];
+
+// Contrôles
+const keys = {
+    left: false,
+    right: false,
+    nitro: false
+};
+
+// --- REDIMENSIONNEMENT RESPONSIVE ---
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    updatePlayerPosition(true);
+}
+window.addEventListener('resize', resizeCanvas);
+
+function getLaneX(laneIndex) {
+    const roadWidth = Math.min(canvas.width * 0.85, 460);
+    const roadLeft = (canvas.width - roadWidth) / 2;
+    const laneWidth = roadWidth / ROAD.lanes;
+    return roadLeft + laneWidth * (laneIndex + 0.5);
+}
+
+function updatePlayerPosition(immediate = false) {
+    player.targetX = getLaneX(player.lane);
+    player.y = canvas.height - (window.innerWidth < 768 ? 160 : 120);
+    if (immediate) {
+        player.x = player.targetX;
+    }
+}
+
+// --- SÉLECTION DE VOITURE RÉELLE & LOBBY ---
+const toggleGarageBtn = document.getElementById('toggleGarageBtn');
+const garagePanel = document.getElementById('garagePanel');
+toggleGarageBtn.addEventListener('click', () => {
+    garagePanel.classList.toggle('hidden');
+    toggleGarageBtn.classList.toggle('border-cyan-400');
+});
+
+function updateLobbyStats() {
+    const spec = CAR_MODELS[selectedModelKey];
+    if (!spec) return;
+
+    previewCarName.textContent = spec.name.toUpperCase();
+
+    document.querySelectorAll('.car-choice').forEach(b => {
+        const isSelected = b.getAttribute('data-model') === selectedModelKey;
+        b.classList.toggle('border-cyan-400', isSelected);
+        b.classList.toggle('shadow-lg', isSelected);
+        b.classList.toggle('shadow-cyan-500/30', isSelected);
+        b.classList.toggle('scale-105', isSelected);
+        b.classList.toggle('opacity-100', isSelected);
+        b.classList.toggle('border-transparent', !isSelected);
+        b.classList.toggle('opacity-75', !isSelected);
+    });
+
+    // Calcul des statistiques visuelles
+    const speedPercent = Math.min(100, Math.max(10, Math.round(((spec.maxSpeed - 850) / 720) * 100)));
+    const accelPercent = Math.min(100, Math.round(((spec.baseSpeed - 380) / 380) * 100));
+    const handlingPercent = Math.min(100, Math.round(((spec.handling - 10) / 12) * 100));
+    const displayKmh = spec.name === 'BMW 5 Series' ? 500 : Math.round(spec.maxSpeed * 0.32);
+
+    statSpeedText.textContent = `${displayKmh} KM/H`;
+    statSpeedBar.style.width = `${speedPercent}%`;
+
+    statAccelText.textContent = `${accelPercent}%`;
+    statAccelBar.style.width = `${accelPercent}%`;
+
+    statHandlingText.textContent = `${handlingPercent}%`;
+    statHandlingBar.style.width = `${handlingPercent}%`;
+}
+
+// Sélection de voiture dans le garage
+document.querySelectorAll('.car-choice').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const modelKey = btn.getAttribute('data-model');
+        if (!CAR_MODELS[modelKey]) return;
+
+        selectedModelKey = modelKey;
+        updateLobbyStats();
+    });
+});
+
+function cycleCarModel(direction) {
+    const currentIndex = CAR_MODEL_KEYS.indexOf(selectedModelKey);
+    const safeIndex = currentIndex === -1 ? 0 : currentIndex;
+    const nextIndex = (safeIndex + direction + CAR_MODEL_KEYS.length) % CAR_MODEL_KEYS.length;
+    selectedModelKey = CAR_MODEL_KEYS[nextIndex];
+    updateLobbyStats();
+}
+
+document.getElementById('prevCarBtn').addEventListener('click', () => cycleCarModel(-1));
+document.getElementById('nextCarBtn').addEventListener('click', () => cycleCarModel(1));
+
+function isNitroKey(e) {
+    return e.key === ' ' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'w' || e.key === 'W' ||
+        e.key === 'z' || e.key === 'Z';
+}
+
+window.addEventListener('keydown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    if (e.key === 'ArrowLeft' || e.key === 'q' || e.key === 'Q' || e.key === 'a' || e.key === 'A') {
+        if (!keys.left && player.lane > 0) {
+            player.lane--;
+            updatePlayerPosition(false);
+        }
+        keys.left = true;
+    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        if (!keys.right && player.lane < ROAD.lanes - 1) {
+            player.lane++;
+            updatePlayerPosition(false);
+        }
+        keys.right = true;
+    } else if (isNitroKey(e)) {
+        e.preventDefault();
+        keys.nitro = true;
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'q' || e.key === 'Q' || e.key === 'a' || e.key === 'A') {
+        keys.left = false;
+    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        keys.right = false;
+    } else if (isNitroKey(e)) {
+        keys.nitro = false;
+    }
+});
+
+// Boutons tactiles
+const btnLeft = document.getElementById('btnLeft');
+const btnRight = document.getElementById('btnRight');
+const btnNitro = document.getElementById('btnNitro');
+
+if (btnLeft) {
+    btnLeft.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (gameState === 'PLAYING' && player.lane > 0) {
+            player.lane--;
+            updatePlayerPosition(false);
+        }
+    });
+}
+if (btnRight) {
+    btnRight.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (gameState === 'PLAYING' && player.lane < ROAD.lanes - 1) {
+            player.lane++;
+            updatePlayerPosition(false);
+        }
+    });
+}
+if (btnNitro) {
+    btnNitro.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        keys.nitro = true;
+    });
+    btnNitro.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        keys.nitro = false;
+    });
+}
+
+// --- GESTION DES ÉTATS DE JEU ---
+function startGame() {
+    initAudio();
+    const spec = CAR_MODELS[selectedModelKey] || CAR_MODELS.fiat500x;
+
+    score = 0;
+    scoreDisplay.textContent = '0';
+    player.lane = 1;
+    player.baseSpeed = spec.baseSpeed;
+    player.maxSpeed = spec.maxSpeed;
+    player.speed = spec.baseSpeed;
+    player.nitro = 100;
+    player.isNitro = false;
+    player.tilt = 0;
+    player.invulnerable = 0;
+    updatePlayerPosition(true);
+
+    enemies = [];
+    collectibles = [];
+    particles = [];
+    speedLines = [];
+
+    gameState = 'PLAYING';
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+    touchControls.classList.remove('hidden');
+}
+
+function triggerGameOver() {
+    if (gameState === 'GAMEOVER') return;
+    gameState = 'GAMEOVER';
+    playSound('crash');
+
+    // Explosion de particules au point d'impact
+    for (let i = 0; i < 35; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 60 + Math.random() * 260;
+        particles.push({
+            x: player.x,
+            y: player.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 3 + Math.random() * 5,
+            color: Math.random() > 0.5 ? '#ff007f' : '#00f3ff',
+            life: 1
+        });
+    }
+
+    if (score > highScore) {
+        highScore = Math.floor(score);
+        localStorage.setItem('neonTurboHighScore', highScore);
+    }
+
+    highScoreDisplay.textContent = highScore;
+    lobbyHighScore.textContent = highScore;
+    finalScore.textContent = Math.floor(score);
+    finalHighScore.textContent = highScore;
+
+    hud.classList.add('hidden');
+    touchControls.classList.add('hidden');
+    gameOverScreen.classList.remove('hidden');
+}
+
+function openLobby() {
+    gameState = 'MENU';
+    enemies = [];
+    collectibles = [];
+    speedLines = [];
+    gameOverScreen.classList.add('hidden');
+    hud.classList.add('hidden');
+    touchControls.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    updateLobbyStats();
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+document.getElementById('lobbyBtn').addEventListener('click', openLobby);
+
+// --- GÉNÉRATION D'ENTITÉS ---
+function spawnEnemy() {
+    const lane = Math.floor(Math.random() * ROAD.lanes);
+    const enemyColors = ['#ef4444', '#f97316', '#a855f7', '#eab308', '#10b981'];
+    enemies.push({
+        lane,
+        x: getLaneX(lane),
+        y: -120,
+        width: 52,
+        height: 92,
+        speed: 220 + Math.random() * 180 + Math.min(score * 0.05, 180),
+        color: enemyColors[Math.floor(Math.random() * enemyColors.length)]
+    });
+}
+
+function spawnCollectible() {
+    const lane = Math.floor(Math.random() * ROAD.lanes);
+    collectibles.push({
+        lane,
+        x: getLaneX(lane),
+        y: -60,
+        radius: 16,
+        pulse: Math.random() * Math.PI * 2
+    });
+}
+
+// --- MISE À JOUR PHYSIQUE & LOGIQUE ---
+function update(dt) {
+    if (!dt || dt <= 0) return;
+
+    if (gameState === 'PLAYING') {
+        const spec = CAR_MODELS[selectedModelKey] || CAR_MODELS.fiat500x;
+
+        // Gestion du Nitro
+        if (keys.nitro && player.nitro > 2) {
+            if (!player.isNitro) {
+                playSound('nitro');
+            }
+            player.isNitro = true;
+            player.nitro = Math.max(0, player.nitro - 38 * dt);
+            hud.classList.add('turbo-active');
+        } else {
+            player.isNitro = false;
+            player.nitro = Math.min(100, player.nitro + 8 * dt);
+            hud.classList.remove('turbo-active');
+        }
+
+        // Vitesse cible
+        const targetSpeed = player.isNitro ? player.maxSpeed : player.baseSpeed + Math.min(score * 0.08, 220);
+        player.speed += (targetSpeed - player.speed) * Math.min(1, 6 * dt);
+
+        // Déplacement latéral fluide
+        const dx = player.targetX - player.x;
+        player.x += dx * Math.min(1, spec.handling * dt);
+        player.tilt = Math.max(-0.22, Math.min(0.22, dx * 0.0035));
+
+        // Défilement de la route et de la grille
+        const scrollDistance = player.speed * dt;
+        ROAD.stripeOffset = (ROAD.stripeOffset + scrollDistance) % 80;
+        ROAD.gridOffset = (ROAD.gridOffset + scrollDistance * 0.85) % 60;
+
+        // Mise à jour du score et de l'ATH
+        const scoreMultiplier = player.isNitro ? 2.5 : 1;
+        score += (player.speed * 0.04) * scoreMultiplier * dt;
+        scoreDisplay.textContent = Math.floor(score);
+        const speedKmh = selectedModelKey === 'bmw5'
+            ? Math.round((player.speed / player.maxSpeed) * 500)
+            : Math.round(player.speed * 0.32);
+        speedDisplay.textContent = speedKmh;
+        nitroBar.style.width = `${player.nitro}%`;
+
+        // Apparition des ennemis et bonus
+        const enemySpawnChance = (1.15 + Math.min(score * 0.0005, 1.5)) * dt;
+        if (Math.random() < enemySpawnChance) {
+            const tooClose = enemies.some(e => e.y < 140);
+            if (!tooClose) spawnEnemy();
+        }
+        if (Math.random() < 0.9 * dt) {
+            spawnCollectible();
+        }
+
+        // Lignes de vitesse pendant le Nitro
+        if (player.isNitro && Math.random() < 0.75) {
+            speedLines.push({
+                x: Math.random() * canvas.width,
+                y: -40,
+                length: 25 + Math.random() * 45
+            });
+        }
+
+        // Mise à jour des ennemis et détection de collision
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const enemy = enemies[i];
+            enemy.y += (player.speed - enemy.speed * 0.45) * dt;
+
+            const hitX = Math.abs(player.x - enemy.x) < (player.width + enemy.width) * 0.38;
+            const hitY = Math.abs(player.y - enemy.y) < (player.height + enemy.height) * 0.4;
+
+            if (hitX && hitY) {
+                triggerGameOver();
+                return;
+            }
+
+            if (enemy.y > canvas.height + 150) {
+                enemies.splice(i, 1);
+            }
+        }
+
+        // Mise à jour des cellules d'énergie
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+            const item = collectibles[i];
+            item.y += scrollDistance;
+            item.pulse += 8 * dt;
+
+            const distX = player.x - item.x;
+            const distY = player.y - item.y;
+            const dist = Math.hypot(distX, distY);
+
+            if (dist < player.width * 0.5 + item.radius) {
+                playSound('coin');
+                player.nitro = Math.min(100, player.nitro + 25);
+                score += 150;
+                collectibles.splice(i, 1);
+                continue;
+            }
+
+            if (item.y > canvas.height + 80) {
+                collectibles.splice(i, 1);
+            }
+        }
+    } else if (gameState === 'MENU') {
+        // Animation douce de la route en arrière-plan du lobby
+        ROAD.stripeOffset = (ROAD.stripeOffset + 180 * dt) % 80;
+        ROAD.gridOffset = (ROAD.gridOffset + 140 * dt) % 60;
+    }
+
+    // Mise à jour des lignes de vitesse
+    for (let i = speedLines.length - 1; i >= 0; i--) {
+        speedLines[i].y += (player.speed * 1.6 + 600) * dt;
+        if (speedLines[i].y > canvas.height + 60) {
+            speedLines.splice(i, 1);
+        }
+    }
+
+    // Mise à jour des particules
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= 1.8 * dt;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+        }
+    }
+}
+
+// --- DESSIN D'UNE VOITURE ---
+function drawCar(x, y, width, height, color, isPlayer, tilt = 0, modelKey = 'fiat500x', targetCtx = ctx) {
+    targetCtx.save();
+    targetCtx.translate(x, y);
+    targetCtx.rotate(tilt);
+
+    const spec = CAR_MODELS[modelKey] || CAR_MODELS.fiat500x;
+
+    // Ombre portée
+    targetCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    targetCtx.beginPath();
+    targetCtx.roundRect(-width / 2 + 4, -height / 2 + 6, width, height, 12);
+    targetCtx.fill();
+
+    // Roues
+    targetCtx.fillStyle = '#0f172a';
+    const wheelW = 10;
+    const wheelH = 20;
+    targetCtx.fillRect(-width / 2 - 2, -height / 2 + 12, wheelW, wheelH);
+    targetCtx.fillRect(width / 2 - wheelW + 2, -height / 2 + 12, wheelW, wheelH);
+    targetCtx.fillRect(-width / 2 - 2, height / 2 - 32, wheelW, wheelH);
+    targetCtx.fillRect(width / 2 - wheelW + 2, height / 2 - 32, wheelW, wheelH);
+
+    // Carrosserie principale
+    targetCtx.fillStyle = color;
+    targetCtx.beginPath();
+    targetCtx.roundRect(-width / 2, -height / 2, width, height, 12);
+    targetCtx.fill();
+
+    // Bordure et détails spécifiques au modèle
+    targetCtx.strokeStyle = spec.accent;
+    targetCtx.lineWidth = 2;
+    targetCtx.stroke();
+
+    // Pare-brise et toit
+    targetCtx.fillStyle = '#090d16';
+    targetCtx.beginPath();
+    targetCtx.roundRect(-width / 2 + 8, -height / 2 + 22, width - 16, height - 44, 7);
+    targetCtx.fill();
+
+    // Toit central
+    targetCtx.fillStyle = modelKey === 'fiat500x' ? '#111827' : color;
+    targetCtx.beginPath();
+    targetCtx.roundRect(-width / 2 + 10, -height / 2 + 34, width - 20, height - 68, 5);
+    targetCtx.fill();
+
+    // Aileron arrière pour les modèles sportifs (Golf R / Geely / BMW)
+    if (isPlayer && (modelKey === 'golfr' || modelKey === 'geely' || modelKey === 'bmw5')) {
+        targetCtx.fillStyle = spec.accent;
+        targetCtx.fillRect(-width / 2 - 2, height / 2 - 12, width + 4, 7);
+    }
+
+    // Phares avant
+    targetCtx.fillStyle = '#fef08a';
+    targetCtx.shadowColor = '#fef08a';
+    targetCtx.shadowBlur = 10;
+    targetCtx.fillRect(-width / 2 + 6, -height / 2 + 2, 10, 5);
+    targetCtx.fillRect(width / 2 - 16, -height / 2 + 2, 10, 5);
+
+    // Feux arrière rouges
+    targetCtx.fillStyle = '#ef4444';
+    targetCtx.shadowColor = '#ef4444';
+    targetCtx.fillRect(-width / 2 + 6, height / 2 - 6, 10, 4);
+    targetCtx.fillRect(width / 2 - 16, height / 2 - 6, 10, 4);
+    targetCtx.shadowBlur = 0;
+
+    // Flammes de Nitro
+    if (isPlayer && player.isNitro && gameState === 'PLAYING') {
+        const flameLen = 18 + Math.random() * 18;
+        targetCtx.fillStyle = '#00f3ff';
+        targetCtx.shadowColor = '#00f3ff';
+        targetCtx.shadowBlur = 14;
+        targetCtx.beginPath();
+        targetCtx.moveTo(-12, height / 2);
+        targetCtx.lineTo(-7, height / 2 + flameLen);
+        targetCtx.lineTo(-2, height / 2);
+        targetCtx.moveTo(2, height / 2);
+        targetCtx.lineTo(7, height / 2 + flameLen);
+        targetCtx.lineTo(12, height / 2);
+        targetCtx.fill();
+        targetCtx.shadowBlur = 0;
+    }
+
+    targetCtx.restore();
+}
+
+function drawLobbyPreview(timestamp) {
+    if (!previewCtx || gameState !== 'MENU') return;
+    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+    const cx = previewCanvas.width / 2;
+    const cy = previewCanvas.height / 2 + 4;
+    const currentCar = CAR_MODELS[selectedModelKey] || CAR_MODELS.fiat500x;
+
+    // Cercle lumineux sous le véhicule
+    previewCtx.strokeStyle = 'rgba(0, 243, 255, 0.35)';
+    previewCtx.lineWidth = 2;
+    previewCtx.beginPath();
+    previewCtx.ellipse(cx, cy + 8, 42, 16, 0, 0, Math.PI * 2);
+    previewCtx.stroke();
+
+    // Légère oscillation face à face sur le podium
+    const sway = Math.sin(timestamp * 0.0025) * 0.14;
+    drawCar(cx, cy, 54, 96, currentCar.color, true, sway, selectedModelKey, previewCtx);
+}
+
+function draw() {
+    // 1. Arrière-plan Synthwave sombre
+    ctx.fillStyle = '#070811';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Grille néon latérale (effet de vitesse)
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.15)';
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    for (let x = 0; x < canvas.width; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+    for (let y = ROAD.gridOffset - gridSize; y < canvas.height; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+
+    // 2. Dessin de l'asphalte de la route
+    const roadWidth = Math.min(canvas.width * 0.85, 460);
+    const roadLeft = (canvas.width - roadWidth) / 2;
+
+    // Fond de route
+    const roadGrad = ctx.createLinearGradient(roadLeft, 0, roadLeft + roadWidth, 0);
+    roadGrad.addColorStop(0, '#0f172a');
+    roadGrad.addColorStop(0.5, '#1e293b');
+    roadGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = roadGrad;
+    ctx.fillRect(roadLeft, 0, roadWidth, canvas.height);
+
+    // Bordures néon de la route
+    ctx.shadowColor = '#00f3ff';
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = '#00f3ff';
+    ctx.fillRect(roadLeft - 4, 0, 4, canvas.height);
+    ctx.fillRect(roadLeft + roadWidth, 0, 4, canvas.height);
+    ctx.shadowBlur = 0;
+
+    // Lignes de séparation des voies
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    const laneWidth = roadWidth / ROAD.lanes;
+    for (let l = 1; l < ROAD.lanes; l++) {
+        const lineX = roadLeft + laneWidth * l - 2;
+        for (let y = ROAD.stripeOffset - 80; y < canvas.height; y += 80) {
+            ctx.fillRect(lineX, y, 4, 40);
+        }
+    }
+
+    // 3. Lignes de vitesse (effet Turbo)
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.4)';
+    ctx.lineWidth = 2;
+    speedLines.forEach(line => {
+        ctx.beginPath();
+        ctx.moveTo(line.x, line.y);
+        ctx.lineTo(line.x, line.y + line.length);
+        ctx.stroke();
+    });
+
+    // 4. Dessin des bonus (Cellules d'énergie)
+    collectibles.forEach(item => {
+        const scale = 1 + Math.sin(item.pulse) * 0.15;
+        ctx.save();
+        ctx.translate(item.x, item.y);
+        ctx.scale(scale, scale);
+
+        ctx.shadowColor = '#00f3ff';
+        ctx.shadowBlur = 15;
+        ctx.fillStyle = '#00f3ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Symbole éclair au centre
+        ctx.fillStyle = '#090a0f';
+        ctx.beginPath();
+        ctx.moveTo(2, -9);
+        ctx.lineTo(-6, 1);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(-2, 9);
+        ctx.lineTo(6, -1);
+        ctx.lineTo(0, -1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+    });
+
+    // 5. Dessin des voitures adverses
+    enemies.forEach(enemy => {
+        drawCar(enemy.x, enemy.y, enemy.width, enemy.height, enemy.color, false, 0);
+    });
+
+    // 6. Dessin des particules
+    particles.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // 7. Dessin de la voiture du joueur (si vivant)
+    if (gameState !== 'GAMEOVER') {
+        const currentCar = CAR_MODELS[selectedModelKey];
+        drawCar(player.x, player.y, player.width, player.height, currentCar.color, true, player.tilt, selectedModelKey);
+    }
+}
+
+// --- BOUCLE PRINCIPALE ---
+function gameLoop(timestamp) {
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // Limite dt pour éviter les sauts
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+    drawLobbyPreview(timestamp);
+
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+// Lancement initial au chargement de la fenêtre
+window.onload = function() {
+    resizeCanvas();
+    lastTime = performance.now();
+    animationId = requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
